@@ -1,0 +1,88 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Tap Miner</title>
+<style>html,body{margin:0;height:100%;background:#111;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;font-family:system-ui,sans-serif}
+body{display:flex;align-items:center;justify-content:center}canvas{display:block;touch-action:none}
+#ov{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.35);z-index:5;text-align:center}
+#ov.hide{display:none}.card{background:#fff;color:#222;border:4px solid #222;border-radius:22px;padding:22px 26px;width:250px;box-shadow:0 6px 0 #222}
+h1{margin:0 0 6px;font-size:28px}.hook{margin:0 0 6px;font-size:15px;opacity:.8}.hand{font-size:54px;animation:tap 0.9s infinite}@keyframes tap{50%{transform:translateY(-12px) scale(.9)}}
+.go,.again{font-weight:800;font-size:19px;margin-top:6px}.medal{font-size:64px;line-height:1.1}.res{font-size:44px;font-weight:900}.res small{display:block;font-size:15px;font-weight:600;opacity:.7}
+#ov .medal,#ov .res,#ov .again,#ov #spark{display:none}#ov.over .medal,#ov.over .res,#ov.over .again,#ov.over #spark{display:block;margin-left:auto;margin-right:auto}.nb{display:none;background:#ffb703;color:#222;border:3px solid #222;border-radius:10px;font-weight:900;font-size:20px;padding:4px 0;margin-bottom:6px;animation:nb .5s infinite alternate}@keyframes nb{from{transform:scale(1) rotate(-2deg)}to{transform:scale(1.1) rotate(2deg)}}#spark{width:220px;height:56px;margin-top:8px;margin-bottom:4px}#ov.over h1,#ov.over .hook,#ov.over .hand,#ov.over .go{display:none}
+a.back{position:fixed;left:8px;bottom:6px;color:#000;opacity:.4;font-size:13px;text-decoration:none;z-index:6}</style></head>
+<body><a class="back" href="index.html">‹ all games</a><canvas id="c"></canvas>
+<div id="ov"><div class="card"><h1>Tap Miner</h1><p class="hook">Tap the rock for coins, buy pickaxes, miners and drills, and chase the floating gold nuggets for big bonuses.</p><div class="hand">👆</div><div class="go">Tap to play</div><div class="nb">NEW BEST!</div><div class="medal"></div><div class="res"></div><canvas id="spark" width="220" height="56"></canvas><div class="again">Tap to retry</div></div></div>
+<script>const GAME_ID="miner",MEDALS=null;</script>
+<script>if(!CanvasRenderingContext2D.prototype.roundRect){CanvasRenderingContext2D.prototype.roundRect=function(x,y,w,h,r){r=Math.min(typeof r==='number'?r:(r&&r[0])||0,Math.abs(w)/2,Math.abs(h)/2);this.moveTo(x+r,y);this.arcTo(x+w,y,x+w,y+h,r);this.arcTo(x+w,y+h,x,y+h,r);this.arcTo(x,y+h,x,y,r);this.arcTo(x,y,x+w,y,r);this.closePath();return this;};}
+const W=360,H=640,cv=document.getElementById('c'),ctx=cv.getContext('2d'),ov=document.getElementById('ov');
+const G={state:'ready',score:0,hud:true,lowerBetter:false,endT:0,best:parseFloat(localStorage.getItem('best_'+GAME_ID))||0,ac:null,
+ beep(f,d,type){try{if(!G.ac)G.ac=new (window.AudioContext||window.webkitAudioContext)();const o=G.ac.createOscillator(),g=G.ac.createGain();o.type=type||'square';o.frequency.value=f;g.gain.value=.05;o.connect(g);g.connect(G.ac.destination);o.start();g.gain.exponentialRampToValueAtTime(.001,G.ac.currentTime+(d||.08));o.stop(G.ac.currentTime+(d||.08));}catch(e){}},
+ end(text,val){ if(G.state!=='play')return; G.state='over';G.endT=Date.now();
+  const v=val===undefined?G.score:val; let nb=false;
+  if(!G.best||(G.lowerBetter?v<G.best:v>G.best)){G.best=v;nb=true;localStorage.setItem('best_'+GAME_ID,v);}
+  if(!G.lowerBetter&&!(v>0))nb=false;
+  let m='';const M=MEDALS;if(M){const ok=x=>G.lowerBetter?v<=x:v>=x;m=ok(M[2])?'🥇':ok(M[1])?'🥈':ok(M[0])?'🥉':'';}
+  let h=[];try{h=JSON.parse(localStorage.getItem('hist_'+GAME_ID))||[]}catch(e){}h.push(v);h=h.slice(-10);try{localStorage.setItem('hist_'+GAME_ID,JSON.stringify(h));}catch(e){}
+  G.spark(h,nb);ov.querySelector('.nb').style.display=nb?'block':'none';
+  ov.className='over';
+  ov.querySelector('.medal').textContent=m||'💥';
+  ov.querySelector('.res').innerHTML=(text||('<b>'+v+'</b>'))+'<small>Best '+G.best+'</small>';
+  G.beep(120,.3,'sawtooth');},
+ spark(h,nb){const c=document.getElementById('spark'),x=c.getContext('2d'),w=c.width,hh=c.height;x.clearRect(0,0,w,hh);if(h.length<2){x.fillStyle='#999';x.font='12px system-ui';x.textAlign='center';x.fillText('first run — go again!',w/2,hh/2+4);return;}
+  let mn=Math.min.apply(0,h),mx=Math.max.apply(0,h);if(mx===mn){mx+=1;mn-=1;}const px=i=>8+i*(w-16)/(h.length-1),py=v=>{let t=(v-mn)/(mx-mn);if(G.lowerBetter)t=1-t;return hh-8-t*(hh-16);};
+  x.lineWidth=3;x.lineJoin='round';x.strokeStyle='#3a86ff';x.beginPath();h.forEach((v,i)=>i?x.lineTo(px(i),py(v)):x.moveTo(px(i),py(v)));x.stroke();
+  h.forEach((v,i)=>{x.fillStyle=(i===h.length-1)?(nb?'#ffb703':'#ef233c'):'#3a86ff';x.beginPath();x.arc(px(i),py(v),i===h.length-1?5.5:3,0,7);x.fill();});},
+ bg(a){ctx.fillStyle=a;ctx.fillRect(0,0,W,H);},
+ text(t,x,y,size,col,al){ctx.font='bold '+size+'px system-ui,sans-serif';ctx.fillStyle=col||'#fff';ctx.textAlign=al||'center';ctx.textBaseline='middle';ctx.fillText(t,x,y);},
+ rnd(a,b){return a+Math.random()*(b-a);}
+};
+function fit(){const s=Math.min(innerWidth/W,innerHeight/H),d=window.devicePixelRatio||1;cv.style.width=W*s+'px';cv.style.height=H*s+'px';cv.width=Math.round(W*s*d);cv.height=Math.round(H*s*d);ctx.setTransform(s*d,0,0,s*d,0,0);}
+addEventListener('resize',fit);fit();
+function run(game){
+ G.game=game;
+ G.cd=0;
+ function start(instant){G.score=0;ov.className='hide';game.reset&&game.reset();if(instant){G.state='play';}else{G.state='count';G.cd=1.0;}}
+ function pos(e){const r=cv.getBoundingClientRect();return [(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H];}
+ function ovTap(e){e.preventDefault();if(G.state==='ready'){start(false);}else if(G.state==='over'&&Date.now()-G.endT>350){start(true);}}
+ ov.addEventListener('pointerdown',ovTap);
+ cv.addEventListener('pointerdown',e=>{e.preventDefault();if(G.state!=='play')return;const p=pos(e);cv.setPointerCapture&&cv.setPointerCapture(e.pointerId);game.down&&game.down(p[0],p[1]);});
+ cv.addEventListener('pointermove',e=>{if(G.state!=='play')return;const p=pos(e);game.move&&game.move(p[0],p[1]);});
+ const up=e=>{if(G.state!=='play')return;const p=pos(e);game.up&&game.up(p[0],p[1]);};
+ cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+ let last=performance.now();
+ function frame(n){requestAnimationFrame(frame);const dt=Math.min(.033,(n-last)/1000);last=n;
+  if(G.state==='count'){G.cd-=dt;if(G.cd<=0){G.state='play';}}
+  if(G.state==='play'||game.alwaysUpdate){game.update&&game.update(dt);}
+  ctx.save();game.draw&&game.draw();ctx.restore();
+  if(G.hud&&G.state!=='ready'){const t=String(G.score);ctx.font='bold 26px system-ui,sans-serif';const w=Math.max(54,ctx.measureText(t).width+28);
+   ctx.fillStyle='#fff';ctx.strokeStyle='#222';ctx.lineWidth=3;ctx.beginPath();ctx.roundRect(12,12,w,44,10);ctx.fill();ctx.stroke();G.text(t,12+w/2,35,26,'#222');
+   G.text('best '+(G.best||0),14,70,13,'rgba(0,0,0,.45)','left');}
+  if(G.state==='count'){const rdy=G.cd>0.4;G.text(rdy?'Ready…':'Go!',W/2,H*0.4,54,'#fff');ctx.fillStyle='rgba(0,0,0,.0)';if(rdy)G.text('👆',W/2,H*0.4+70,46);}
+  }
+ game.init&&game.init();game.reset&&game.reset();
+ if(game.autostart){start();}
+ requestAnimationFrame(frame);
+}
+</script>
+<script>let S,bump,fl,nug,acc,saveT,rate;
+const U=[{n:'Pickaxe',d:'+1 per tap',k:'tap',b:15,g:1.5},{n:'Miner',d:'+1 coin/sec',k:'min',b:50,g:1.28},{n:'Drill',d:'+8 coins/sec',k:'dr',b:450,g:1.32}];
+const cost=u=>Math.ceil(u.b*Math.pow(u.g,S[u.k]-(u.k==='tap'?1:0)));
+const fmt=n=>n>=1e6?(n/1e6).toFixed(2)+'M':n>=1e4?(n/1e3).toFixed(1)+'k':Math.floor(n)+'';
+function save(){localStorage.setItem('miner_save',JSON.stringify(S));}
+run({autostart:false,init(){G.hud=false;try{S=JSON.parse(localStorage.getItem('miner_save'))}catch(e){}S=S||{c:0,tap:1,min:0,dr:0};},
+reset(){bump=0;fl=[];nug=null;acc=0;saveT=0;rate=0;},
+update(dt){bump=Math.max(0,bump-dt*5);rate=S.min+S.dr*8;S.c+=rate*dt;acc+=dt;saveT+=dt;if(saveT>2){saveT=0;save();}
+ fl.forEach(f=>{f.t-=dt;f.y-=60*dt});fl=fl.filter(f=>f.t>0);
+ if(!nug&&Math.random()<dt*.18)nug={x:-20,y:G.rnd(110,330),vx:G.rnd(90,150),ph:0};
+ if(nug){nug.x+=nug.vx*dt;nug.ph+=dt;nug.y+=Math.sin(nug.ph*4)*40*dt;if(nug.x>W+30)nug=null;}},
+down(x,y){if(nug&&Math.hypot(x-nug.x,y-nug.y)<34){const g=Math.ceil(30+rate*20+S.tap*20);S.c+=g;fl.push({x:nug.x,y:nug.y,t:1,s:'+'+fmt(g)+' ★',c:'#ffd23f'});nug=null;G.beep(1200,.12);return;}
+ for(let i=0;i<3;i++){const by=400+i*82;if(y>=by&&y<=by+72&&x>=15&&x<=345){const c=cost(U[i]);if(S.c>=c){S.c-=c;S[U[i].k]++;G.beep(700,.08);save();}else G.beep(160,.1);return;}}
+ if(Math.hypot(x-W/2,y-250)<115){S.c+=S.tap;bump=1;fl.push({x:x+G.rnd(-20,20),y:y-20,t:.7,s:'+'+S.tap,c:'#fff'});G.beep(300+Math.random()*100,.03);}},
+draw(){G.bg('#ff9f1c');ctx.fillStyle='#fff';ctx.strokeStyle='#222';ctx.lineWidth=3;ctx.beginPath();ctx.roundRect(12,12,170,44,10);ctx.fill();ctx.stroke();G.text('🪙 '+fmt(S.c),97,35,24,'#222');
+ G.text(rate?fmt(rate)+' /sec':'tap the rock!',14,72,14,'rgba(0,0,0,.55)','left');
+ const r=90+bump*10;ctx.fillStyle='#8d99ae';ctx.strokeStyle='#222';ctx.lineWidth=6;ctx.beginPath();ctx.ellipse(W/2,250,r,r*.88,0,0,7);ctx.fill();ctx.stroke();
+ ctx.fillStyle='#ffd23f';[[-30,-20],[25,-35],[10,25],[-40,30],[45,15]].forEach(a=>{ctx.beginPath();ctx.arc(W/2+a[0],250+a[1],9,0,7);ctx.fill();});
+ for(let i=0;i<3;i++){const u=U[i],c=cost(u),by=400+i*82,ok=S.c>=c;ctx.fillStyle=ok?'#fff':'rgba(255,255,255,.55)';ctx.strokeStyle='#222';ctx.lineWidth=3;ctx.beginPath();ctx.roundRect(15,by,330,72,14);ctx.fill();ctx.stroke();
+  G.text(u.n+'  ×'+(i?S[u.k]:S.tap),28,by+24,20,'#222','left');G.text(u.d,28,by+50,14,'rgba(0,0,0,.6)','left');
+  ctx.fillStyle=ok?'#2ecc71':'#bbb';ctx.beginPath();ctx.roundRect(235,by+14,100,44,10);ctx.fill();G.text('🪙 '+fmt(c),285,by+36,17,'#222');}
+ if(nug){ctx.fillStyle='#ffd23f';ctx.strokeStyle='#222';ctx.lineWidth=3;ctx.beginPath();ctx.arc(nug.x,nug.y,18+Math.sin(nug.ph*8)*2,0,7);ctx.fill();ctx.stroke();G.text('★',nug.x,nug.y,18,'#222');}
+ fl.forEach(f=>{ctx.globalAlpha=Math.min(1,f.t*2);G.text(f.s,f.x,f.y,22,f.c);ctx.globalAlpha=1;});}});
+</script></body></html>

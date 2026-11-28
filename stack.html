@@ -1,0 +1,86 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Stack Tower</title>
+<style>html,body{margin:0;height:100%;background:#111;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;font-family:system-ui,sans-serif}
+body{display:flex;align-items:center;justify-content:center}canvas{display:block;touch-action:none}
+#ov{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.35);z-index:5;text-align:center}
+#ov.hide{display:none}.card{background:#fff;color:#222;border:4px solid #222;border-radius:22px;padding:22px 26px;width:250px;box-shadow:0 6px 0 #222}
+h1{margin:0 0 6px;font-size:28px}.hook{margin:0 0 6px;font-size:15px;opacity:.8}.hand{font-size:54px;animation:tap 0.9s infinite}@keyframes tap{50%{transform:translateY(-12px) scale(.9)}}
+.go,.again{font-weight:800;font-size:19px;margin-top:6px}.medal{font-size:64px;line-height:1.1}.res{font-size:44px;font-weight:900}.res small{display:block;font-size:15px;font-weight:600;opacity:.7}
+#ov .medal,#ov .res,#ov .again,#ov #spark{display:none}#ov.over .medal,#ov.over .res,#ov.over .again,#ov.over #spark{display:block;margin-left:auto;margin-right:auto}.nb{display:none;background:#ffb703;color:#222;border:3px solid #222;border-radius:10px;font-weight:900;font-size:20px;padding:4px 0;margin-bottom:6px;animation:nb .5s infinite alternate}@keyframes nb{from{transform:scale(1) rotate(-2deg)}to{transform:scale(1.1) rotate(2deg)}}#spark{width:220px;height:56px;margin-top:8px;margin-bottom:4px}#ov.over h1,#ov.over .hook,#ov.over .hand,#ov.over .go{display:none}
+a.back{position:fixed;left:8px;bottom:6px;color:#000;opacity:.4;font-size:13px;text-decoration:none;z-index:6}</style></head>
+<body><a class="back" href="index.html">‹ all games</a><canvas id="c"></canvas>
+<div id="ov"><div class="card"><h1>Stack Tower</h1><p class="hook">Tap to drop the sliding block — overhang gets sliced off, so line it up perfectly and build sky-high.</p><div class="hand">👆</div><div class="go">Tap to play</div><div class="nb">NEW BEST!</div><div class="medal"></div><div class="res"></div><canvas id="spark" width="220" height="56"></canvas><div class="again">Tap to retry</div></div></div>
+<script>const GAME_ID="stack",MEDALS=[8, 20, 40];</script>
+<script>if(!CanvasRenderingContext2D.prototype.roundRect){CanvasRenderingContext2D.prototype.roundRect=function(x,y,w,h,r){r=Math.min(typeof r==='number'?r:(r&&r[0])||0,Math.abs(w)/2,Math.abs(h)/2);this.moveTo(x+r,y);this.arcTo(x+w,y,x+w,y+h,r);this.arcTo(x+w,y+h,x,y+h,r);this.arcTo(x,y+h,x,y,r);this.arcTo(x,y,x+w,y,r);this.closePath();return this;};}
+const W=360,H=640,cv=document.getElementById('c'),ctx=cv.getContext('2d'),ov=document.getElementById('ov');
+const G={state:'ready',score:0,hud:true,lowerBetter:false,endT:0,best:parseFloat(localStorage.getItem('best_'+GAME_ID))||0,ac:null,
+ beep(f,d,type){try{if(!G.ac)G.ac=new (window.AudioContext||window.webkitAudioContext)();const o=G.ac.createOscillator(),g=G.ac.createGain();o.type=type||'square';o.frequency.value=f;g.gain.value=.05;o.connect(g);g.connect(G.ac.destination);o.start();g.gain.exponentialRampToValueAtTime(.001,G.ac.currentTime+(d||.08));o.stop(G.ac.currentTime+(d||.08));}catch(e){}},
+ end(text,val){ if(G.state!=='play')return; G.state='over';G.endT=Date.now();
+  const v=val===undefined?G.score:val; let nb=false;
+  if(!G.best||(G.lowerBetter?v<G.best:v>G.best)){G.best=v;nb=true;localStorage.setItem('best_'+GAME_ID,v);}
+  if(!G.lowerBetter&&!(v>0))nb=false;
+  let m='';const M=MEDALS;if(M){const ok=x=>G.lowerBetter?v<=x:v>=x;m=ok(M[2])?'🥇':ok(M[1])?'🥈':ok(M[0])?'🥉':'';}
+  let h=[];try{h=JSON.parse(localStorage.getItem('hist_'+GAME_ID))||[]}catch(e){}h.push(v);h=h.slice(-10);try{localStorage.setItem('hist_'+GAME_ID,JSON.stringify(h));}catch(e){}
+  G.spark(h,nb);ov.querySelector('.nb').style.display=nb?'block':'none';
+  ov.className='over';
+  ov.querySelector('.medal').textContent=m||'💥';
+  ov.querySelector('.res').innerHTML=(text||('<b>'+v+'</b>'))+'<small>Best '+G.best+'</small>';
+  G.beep(120,.3,'sawtooth');},
+ spark(h,nb){const c=document.getElementById('spark'),x=c.getContext('2d'),w=c.width,hh=c.height;x.clearRect(0,0,w,hh);if(h.length<2){x.fillStyle='#999';x.font='12px system-ui';x.textAlign='center';x.fillText('first run — go again!',w/2,hh/2+4);return;}
+  let mn=Math.min.apply(0,h),mx=Math.max.apply(0,h);if(mx===mn){mx+=1;mn-=1;}const px=i=>8+i*(w-16)/(h.length-1),py=v=>{let t=(v-mn)/(mx-mn);if(G.lowerBetter)t=1-t;return hh-8-t*(hh-16);};
+  x.lineWidth=3;x.lineJoin='round';x.strokeStyle='#3a86ff';x.beginPath();h.forEach((v,i)=>i?x.lineTo(px(i),py(v)):x.moveTo(px(i),py(v)));x.stroke();
+  h.forEach((v,i)=>{x.fillStyle=(i===h.length-1)?(nb?'#ffb703':'#ef233c'):'#3a86ff';x.beginPath();x.arc(px(i),py(v),i===h.length-1?5.5:3,0,7);x.fill();});},
+ bg(a){ctx.fillStyle=a;ctx.fillRect(0,0,W,H);},
+ text(t,x,y,size,col,al){ctx.font='bold '+size+'px system-ui,sans-serif';ctx.fillStyle=col||'#fff';ctx.textAlign=al||'center';ctx.textBaseline='middle';ctx.fillText(t,x,y);},
+ rnd(a,b){return a+Math.random()*(b-a);}
+};
+function fit(){const s=Math.min(innerWidth/W,innerHeight/H),d=window.devicePixelRatio||1;cv.style.width=W*s+'px';cv.style.height=H*s+'px';cv.width=Math.round(W*s*d);cv.height=Math.round(H*s*d);ctx.setTransform(s*d,0,0,s*d,0,0);}
+addEventListener('resize',fit);fit();
+function run(game){
+ G.game=game;
+ G.cd=0;
+ function start(instant){G.score=0;ov.className='hide';game.reset&&game.reset();if(instant){G.state='play';}else{G.state='count';G.cd=1.0;}}
+ function pos(e){const r=cv.getBoundingClientRect();return [(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H];}
+ function ovTap(e){e.preventDefault();if(G.state==='ready'){start(false);}else if(G.state==='over'&&Date.now()-G.endT>350){start(true);}}
+ ov.addEventListener('pointerdown',ovTap);
+ cv.addEventListener('pointerdown',e=>{e.preventDefault();if(G.state!=='play')return;const p=pos(e);cv.setPointerCapture&&cv.setPointerCapture(e.pointerId);game.down&&game.down(p[0],p[1]);});
+ cv.addEventListener('pointermove',e=>{if(G.state!=='play')return;const p=pos(e);game.move&&game.move(p[0],p[1]);});
+ const up=e=>{if(G.state!=='play')return;const p=pos(e);game.up&&game.up(p[0],p[1]);};
+ cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+ let last=performance.now();
+ function frame(n){requestAnimationFrame(frame);const dt=Math.min(.033,(n-last)/1000);last=n;
+  if(G.state==='count'){G.cd-=dt;if(G.cd<=0){G.state='play';}}
+  if(G.state==='play'||game.alwaysUpdate){game.update&&game.update(dt);}
+  ctx.save();game.draw&&game.draw();ctx.restore();
+  if(G.hud&&G.state!=='ready'){const t=String(G.score);ctx.font='bold 26px system-ui,sans-serif';const w=Math.max(54,ctx.measureText(t).width+28);
+   ctx.fillStyle='#fff';ctx.strokeStyle='#222';ctx.lineWidth=3;ctx.beginPath();ctx.roundRect(12,12,w,44,10);ctx.fill();ctx.stroke();G.text(t,12+w/2,35,26,'#222');
+   G.text('best '+(G.best||0),14,70,13,'rgba(0,0,0,.45)','left');}
+  if(G.state==='count'){const rdy=G.cd>0.4;G.text(rdy?'Ready…':'Go!',W/2,H*0.4,54,'#fff');ctx.fillStyle='rgba(0,0,0,.0)';if(rdy)G.text('👆',W/2,H*0.4+70,46);}
+  }
+ game.init&&game.init();game.reset&&game.reset();
+ if(game.autostart){start();}
+ requestAnimationFrame(frame);
+}
+</script>
+<script>let L,cur,cam,dots,fx;const BH=26;
+function newBlock(){const top=L[L.length-1];const dir=L.length%2?1:-1;cur={x:dir>0?-top.w:W,w:top.w,dir,sp:150+Math.min(L.length,40)*6};}
+function sk(i){return 'hsl('+((i*23+200)%360)+',75%,58%)';}
+function spawnDot(){const top=L[L.length-1];dots=[{x:top.x+top.w*G.rnd(.2,.8),i:L.length}];}
+run({reset(){L=[{x:80,w:200}];cam=0;fx=[];newBlock();spawnDot();},
+update(dt){cur.x+=cur.dir*cur.sp*dt;if(cur.x<-cur.w+20&&cur.dir<0)cur.dir=1;if(cur.x>W-20&&cur.dir>0)cur.dir=-1;
+ const tc=Math.max(0,(L.length-7)*BH);cam+=(tc-cam)*Math.min(1,dt*6);fx.forEach(f=>{f.vy+=900*dt;f.y+=f.vy*dt;f.t-=dt});fx=fx.filter(f=>f.t>0);},
+down(){const top=L[L.length-1];const l=Math.max(cur.x,top.x),r=Math.min(cur.x+cur.w,top.x+top.w);let ov=r-l;if(ov<=0){fx.push({x:cur.x,w:cur.w,y:0,vy:0,t:1,c:sk(L.length),i:L.length});G.end();return;}
+ let nb;const perfect=Math.abs(cur.x-top.x)<5;
+ if(perfect){nb={x:top.x,w:Math.min(top.w+4,260)};G.score+=2;G.beep(880,.1);}
+ else{nb={x:l,w:ov};G.score+=1;G.beep(520,.06);
+  const cutL=cur.x<top.x?{x:cur.x,w:top.x-cur.x}:{x:top.x+top.w,w:cur.x+cur.w-top.x-top.w};fx.push({x:cutL.x,w:cutL.w,y:0,vy:0,t:1,c:sk(L.length),i:L.length});}
+ if(dots.length&&dots[0].x>=nb.x&&dots[0].x<=nb.x+nb.w){G.score+=3;G.beep(1200,.12);dots=[];}
+ L.push(nb);newBlock();spawnDot();},
+draw(){G.bg('#ffd23f');ctx.save();ctx.translate(0,cam);
+ const by=i=>H-110-(i+1)*BH;
+ for(let i=0;i<L.length;i++){ctx.fillStyle=sk(i);ctx.fillRect(L[i].x,by(i),L[i].w,BH-2);}
+ dots.forEach(d=>{ctx.fillStyle='#fff';ctx.strokeStyle='#222';ctx.lineWidth=3;ctx.beginPath();ctx.arc(d.x,by(d.i)+BH/2-1,9,0,7);ctx.fill();ctx.stroke();});
+ if(G.state!=='over'||true){ctx.fillStyle=sk(L.length);ctx.fillRect(cur.x,by(L.length),cur.w,BH-2);}
+ fx.forEach(f=>{ctx.globalAlpha=Math.max(0,f.t);ctx.fillStyle=f.c;ctx.fillRect(f.x,by(f.i)+f.y,f.w,BH-2);ctx.globalAlpha=1;});
+ ctx.restore();}});
+</script></body></html>
