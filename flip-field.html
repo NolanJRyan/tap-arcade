@@ -125,6 +125,127 @@ function hitsSpike(o){
   const b=spikeBox(o),hw=HB*0.5,hh=HB*0.5;
   return Math.abs((dist)-b.x)<hw+b.w*0.5 && Math.abs(py-b.y)<hh+b.h*0.5;
 }
+
+const Mus=(function(){
+  const BPM=126, STEPS=64, LOOK=0.025, AHEAD=0.18, MASTER=0.25;
+  const SP=60/BPM/4;
+  const A2=110,C3=130.81,D3=146.83,E3=164.81,F3=174.61,G2=98,G3=196,A3=220;
+  const E4=329.63,G4=392,A4=440,D4=293.66,C4=261.63,B3=246.94;
+  const BASS=[
+    A2,C3,E3,C3, A2,C3,G2,E3, A2,C3,E3,C3, G2,E3,C3,0,
+    A2,E3,C3,A2, G2,C3,E3,C3, A2,C3,E3,G2, E3,C3,A2,0,
+    A2,C3,E3,C3, A2,C3,G2,E3, A2,C3,E3,C3, G2,E3,C3,0,
+    A2,C3,E3,G3, E3,C3,A2,G2, A2,E3,C3,A2, G2,C3,E3,0
+  ];
+  const LEADF=[
+    E4,0,0,0, 0,0,G4,0, A4,0,0,0, G4,0,0,0,
+    E4,0,0,0, D4,0,0,0, C4,0,0,0, B3,0,0,0,
+    E4,0,0,0, 0,0,G4,0, A4,0,0,0, G4,0,0,0,
+    A4,0,G4,0, E4,0,0,0, C4,0,0,0, E4,0,0,0
+  ];
+  const LEADD=[
+    4,0,0,0, 0,0,2,0, 4,0,0,0, 4,0,0,0,
+    4,0,0,0, 4,0,0,0, 4,0,0,0, 4,0,0,0,
+    4,0,0,0, 0,0,2,0, 4,0,0,0, 4,0,0,0,
+    2,0,2,0, 4,0,0,0, 4,0,0,0, 4,0,0,0
+  ];
+  let started=0,startCalls=0,ensureCalls=0,running=0,step=0,nextT=0,timer=0,master=null,noise=null,hidden=0,resetCount=0;
+  function mkNoise(ac){
+    const n=ac.sampleRate|0, buf=ac.createBuffer(1,n,ac.sampleRate), d=buf.getChannelData(0);
+    for(let i=0;i<n;i++) d[i]=Math.random()*2-1;
+    return buf;
+  }
+  function kick(ac,t){
+    const o=ac.createOscillator(), g=ac.createGain();
+    o.type='sine';
+    o.frequency.setValueAtTime(140,t);
+    o.frequency.exponentialRampToValueAtTime(42,t+0.09);
+    g.gain.setValueAtTime(0.42,t);
+    g.gain.exponentialRampToValueAtTime(0.001,t+0.2);
+    o.connect(g);g.connect(master);
+    o.start(t);o.stop(t+0.22);
+  }
+  function hat(ac,t,open){
+    const src=ac.createBufferSource();src.buffer=noise;
+    const f=ac.createBiquadFilter();f.type='highpass';f.frequency.value=open?6500:9500;
+    const g=ac.createGain();
+    g.gain.setValueAtTime(open?0.2:0.11,t);
+    g.gain.exponentialRampToValueAtTime(0.001,t+(open?0.16:0.035));
+    src.connect(f);f.connect(g);g.connect(master);
+    src.start(t);src.stop(t+0.18);
+  }
+  function bass(ac,t,freq){
+    const o=ac.createOscillator(), f=ac.createBiquadFilter(), g=ac.createGain();
+    o.type='square';o.frequency.setValueAtTime(freq,t);
+    f.type='lowpass';f.frequency.setValueAtTime(820,t);
+    f.frequency.exponentialRampToValueAtTime(320,t+0.11);
+    g.gain.setValueAtTime(0.2,t);
+    g.gain.exponentialRampToValueAtTime(0.001,t+0.13);
+    o.connect(f);f.connect(g);g.connect(master);
+    o.start(t);o.stop(t+0.15);
+  }
+  function lead(ac,t,freq,dur){
+    const o=ac.createOscillator(), f=ac.createBiquadFilter(), g=ac.createGain();
+    o.type='triangle';o.frequency.setValueAtTime(freq,t);
+    f.type='lowpass';f.frequency.value=1700;
+    g.gain.setValueAtTime(0.001,t);
+    g.gain.exponentialRampToValueAtTime(0.1,t+0.02);
+    g.gain.exponentialRampToValueAtTime(0.001,t+dur);
+    o.connect(f);f.connect(g);g.connect(master);
+    o.start(t);o.stop(t+dur+0.02);
+  }
+  function sched(st,t){
+    if(st%4===0) kick(G.ac,t);
+    if(st%2===1) hat(G.ac,t,0);
+    if(st%16===14) hat(G.ac,t,1);
+    if(BASS[st]) bass(G.ac,t,BASS[st]);
+    if(LEADF[st]) lead(G.ac,t,LEADF[st],LEADD[st]*SP);
+  }
+  function tick(){
+    timer=0;
+    if(!running||hidden)return;
+    try{
+      const ac=G.ac;if(!ac)return;
+      while(nextT<ac.currentTime+AHEAD){sched(step,nextT);nextT+=SP;step=(step+1)%STEPS;}
+      timer=setTimeout(tick,LOOK*1000);
+    }catch(e){}
+  }
+  function start(){
+    ensureCalls++;
+    try{
+      if(started)return;
+      const ac=G.ac;if(!ac)return;
+      master=ac.createGain();master.gain.value=MASTER;master.connect(ac.destination);
+      noise=mkNoise(ac);
+      nextT=ac.currentTime+0.06;step=0;started=1;running=1;startCalls++;
+      tick();
+    }catch(e){}
+  }
+  document.addEventListener('visibilitychange',function(){
+    try{
+      if(document.hidden){
+        hidden=1;running=0;
+        if(timer){clearTimeout(timer);timer=0;}
+        if(G.ac&&G.ac.state==='running')G.ac.suspend();
+      }else{
+        hidden=0;
+        if(G.ac&&G.ac.state==='suspended')G.ac.resume();
+        if(started){
+          running=1;
+          if(G.ac&&nextT<G.ac.currentTime)nextT=G.ac.currentTime+0.03;
+          if(!timer)tick();
+        }
+      }
+    }catch(e){}
+  });
+  function inspect(){
+    return {started:!!started,startCalls:startCalls,ensureCalls:ensureCalls,running:!!running,step:step,nextNoteTime:nextT,bpm:BPM,bars:4,steps:STEPS,hidden:!!hidden,scheduler:'timeout',master:MASTER,resetCount:resetCount,timerOn:!!timer};
+  }
+  return {start:start,inspect:inspect};
+})();
+(function(){const orig=G.armAudio;G.armAudio=function(){try{orig.call(G);}catch(e){}Mus.start();};})();
+window.__music=Mus;
+
 G.inspect=function(){
   let want=0,nx=1e9,side=0;
   for(let i=0;i<obs.length;i++){
@@ -133,7 +254,7 @@ G.inspect=function(){
     if(o.side===grav && o.x<nx){nx=o.x;side=o.side;}
   }
   if(onSurf && nx<1e9 && nx-dist<spd*FLIP_T+95)want=1;
-  return {wantFlip:want,grav:grav,py:py,onSurf:onSurf,next:nx,spd:spd,dist:dist,fair:{flipT:FLIP_T,stagger:STAGGER,minStaggerOk:STAGGER>SPDMAX*FLIP_T+SPIKE_W+20}};
+  const out={wantFlip:want,grav:grav,py:py,onSurf:onSurf,next:nx,spd:spd,dist:dist,fair:{flipT:FLIP_T,stagger:STAGGER,minStaggerOk:STAGGER>SPDMAX*FLIP_T+SPIKE_W+20}};out.music=Mus.inspect();return out;
 };
 boot({
   init(){for(let i=0;i<deco.length;i++){deco[i].s=14+Math.random()*30;deco[i].v=.18+Math.random()*.45;deco[i].r=Math.random()*6;deco[i].y=90+Math.random()*400;deco[i].x=Math.random()*900;}},
