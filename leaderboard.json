@@ -1,0 +1,97 @@
+{
+  "chain": "Monad Testnet",
+  "updated": "2026-11-30T02:35:33.502752+00:00",
+  "address": "0xCdC385a78deF0a4c17188f7595aF9b2E358fc59A",
+  "entries": [
+    {
+      "username": "NolanRyan",
+      "score": 8706,
+      "version": "v26",
+      "source": "bot-played",
+      "tx": "0x9d4ec3d85aadefc6b7c12bb9c84981fa1ac5cdbcd30110d9b773b4d4ce9df7e5",
+      "explorer": "https://testnet.monadvision.com/tx/0x9d4ec3d85aadefc6b7c12bb9c84981fa1ac5cdbcd30110d9b773b4d4ce9df7e5",
+      "block": 83967002,
+      "ts": "2026-11-30T01:46:24.602296+00:00"
+    },
+    {
+      "username": "NolanRyan",
+      "score": 5196,
+      "version": "v33",
+      "source": "bot-played",
+      "tx": "0x2bc0d43feb9ca1ec59c72b5b2695359a810cfb59a85af9ea6c8f51df9ca295b5",
+      "explorer": "https://testnet.monadvision.com/tx/0x2bc0d43feb9ca1ec59c72b5b2695359a810cfb59a85af9ea6c8f51df9ca295b5",
+      "block": 83976695,
+      "ts": "2026-11-30T02:33:11.898511+00:00"
+    },
+    {
+      "username": "NolanRyan",
+      "score": 5192,
+      "version": "v34",
+      "source": "bot-played",
+      "tx": "0x04751c241b786316d4b516294af8697e1f377894a4829fe1bc2593749faf0130",
+      "explorer": "https://testnet.monadvision.com/tx/0x04751c241b786316d4b516294af8697e1f377894a4829fe1bc2593749faf0130",
+      "block": 83976703,
+      "ts": "2026-11-30T02:35:13.435044+00:00"
+    },
+    {
+      "username": "NolanRyan",
+      "score": 5107,
+      "version": "v28",
+      "source": "bot-played",
+      "tx": "0x571be8a5bfda635fe7bf2a8d6742c34f5bbef3afe17b33fbc5a446f7cf5da57c",
+      "explorer": "https://testnet.monadvision.com/tx/0x571be8a5bfda635fe7bf2a8d6742c34f5bbef3afe17b33fbc5a446f7cf5da57c",
+      "block": 83972367,
+      "ts": "2026-11-30T02:09:16.561911+00:00"
+    },
+    {
+      "username": "NolanRyan",
+      "score": 5104,
+      "version": "v30",
+      "source": "bot-played",
+      "tx": "0xb8889706226380b83c9571acc97c04b84686e5a6d4726aefcabfc98de5a94e3e",
+      "explorer": "https://testnet.monadvision.com/tx/0xb8889706226380b83c9571acc97c04b84686e5a6d4726aefcabfc98de5a94e3e",
+      "block": 83972382,
+      "ts": "2026-11-30T02:13:19.676171+00:00"
+    },
+    {
+      "username": "NolanRyan",
+      "score": 5104,
+      "version": "v31",
+      "source": "bot-played",
+      "tx": "0xa49ec1d8a18e89072d9d62d11f88ae678c6acb1428bedb1a510af5b6009cb7b8",
+      "explorer": "https://testnet.monadvision.com/tx/0xa49ec1d8a18e89072d9d62d11f88ae678c6acb1428bedb1a510af5b6009cb7b8",
+      "block": 83976681,
+      "ts": "2026-11-30T02:29:08.679588+00:00"
+    },
+    {
+      "username": "NolanRyan",
+      "score": 5103,
+      "version": "v32",
+      "source": "bot-played",
+      "tx": "0x8c4c1894f0b67a5f7dd6ac506f3c856d464fb1e9ff4a718f46c5ff0f8e57804e",
+      "explorer": "https://testnet.monadvision.com/tx/0x8c4c1894f0b67a5f7dd6ac506f3c856d464fb1e9ff4a718f46c5ff0f8e57804e",
+      "block": 83976688,
+      "ts": "2026-11-30T02:31:10.260086+00:00"
+    },
+    {
+      "username": "NolanRyan",
+      "score": 5102,
+      "version": "v29",
+      "source": "bot-played",
+      "tx": "0x5b35dae40d037ea7955fd1f80a884194dbeba143b0e122fa3fe44980f9336d80",
+      "explorer": "https://testnet.monadvision.com/tx/0x5b35dae40d037ea7955fd1f80a884194dbeba143b0e122fa3fe44980f9336d80",
+      "block": 83972374,
+      "ts": "2026-11-30T02:11:18.171464+00:00"
+    },
+    {
+      "username": "NolanRyan",
+      "score": 5098,
+      "version": "v27",
+      "source": "bot-played",
+      "tx": "0x5e1d2210b6aa73e0b5a59eedf06186f4d106944bee5362ba08e373557d216c74",
+      "explorer": "https://testnet.monadvision.com/tx/0x5e1d2210b6aa73e0b5a59eedf06186f4d106944bee5362ba08e373557d216c74",
+      "block": 83972359,
+      "ts": "2026-11-30T02:07:15.126294+00:00"
+    }
+  ]
+}
