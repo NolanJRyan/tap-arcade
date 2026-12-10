@@ -1066,14 +1066,17 @@ function finishBeam(){
   py=side>0?FLOOR-PS/2:CEIL+PS/2;
   face=side>0?0:Math.PI;
 }
-function beamAmp(){
-  const room=(FLOOR-CEIL)*0.5-PS*0.5-SPIKE_H-18;
-  return Math.max(14,Math.min(58,room));
+const BEAM_WAVE_F0=1,BEAM_WAVE_F1=.3;
+function beamWaveAmp(){const e=CEIL+14,t=FLOOR-28/2;return Math.max(0,(t-e)*.09)}
+function beamWavePhase(e){
+  e=e==null?beamT:e;
+  const t=Math.max(.001,BEAM_DUR),i=BEAM_WAVE_F0,n=BEAM_WAVE_F1,l=Math.min(Math.max(0,e),t),
+    a=i*l+(n-i)*l*l/(2*t),f=e>t?n*(e-t):0;
+  return Math.PI*2*(a+f)
 }
-// Run-phase ride. Phase is beamT so the ease-in (which ends on midY) joins sin(0)=0 with no pop.
-function beamRunY(t){
-  const u=t==null?beamT:t;
-  return midY()+Math.sin(u*8.4)*beamAmp();
+function beamRunY(e){
+  const t=midY(),i=t+Math.sin(beamWavePhase(e==null?beamT:e))*beamWaveAmp(),n=CEIL+28/2,l=FLOOR-28/2;
+  return i<n?n:i>l?l:i
 }
 function tickBeam(dt){
   if(beamPhase==='grace'){
