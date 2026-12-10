@@ -957,17 +957,28 @@ function drawBeamFx(cam){
   }
   const a=0.55*life*flick;
   const open=FLOOR-CEIL;
-  // subtle center-line glow across the corridor, shortens from the right as time runs out
+  // The ride is beamRunY(); draw that same sine so the glow is the path the square is on.
   const x1=0,x2=20+(W-20)*life;
+  const v=Math.max(80,spd||currentSpd()||SPD0);
+  const waveAt=function(x){
+    if(beamPhase!=='run')return mid;
+    return beamRunY(beamT+(x-PX)/v);
+  };
+  function wavePath(){
+    ctx.beginPath();
+    for(let x=x1;x<=x2;x+=14){
+      const y=waveAt(x);
+      if(x===x1)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+    }
+  }
   ctx.save();
   ctx.globalAlpha=a*0.55;
-  const lg=ctx.createLinearGradient(0,mid,0,mid);
   ctx.strokeStyle='rgba(255,236,160,0.85)';
   ctx.shadowColor='#ffe566';ctx.shadowBlur=14;
-  ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(x1,mid);ctx.lineTo(x2,mid);ctx.stroke();
+  ctx.lineWidth=3;wavePath();ctx.stroke();
   ctx.globalAlpha=a*0.22;ctx.lineWidth=open*0.18;ctx.shadowBlur=0;
   ctx.strokeStyle='rgba(255,230,140,0.35)';
-  ctx.beginPath();ctx.moveTo(x1,mid);ctx.lineTo(x2,mid);ctx.stroke();
+  wavePath();ctx.stroke();
   // streak trail behind the square
   if(typeof beamTrail!=='undefined'){
     for(let i=0;i<beamTrail.length;i++){
@@ -1055,6 +1066,15 @@ function finishBeam(){
   py=side>0?FLOOR-PS/2:CEIL+PS/2;
   face=side>0?0:Math.PI;
 }
+function beamAmp(){
+  const room=(FLOOR-CEIL)*0.5-PS*0.5-SPIKE_H-18;
+  return Math.max(14,Math.min(58,room));
+}
+// Run-phase ride. Phase is beamT so the ease-in (which ends on midY) joins sin(0)=0 with no pop.
+function beamRunY(t){
+  const u=t==null?beamT:t;
+  return midY()+Math.sin(u*8.4)*beamAmp();
+}
 function tickBeam(dt){
   if(beamPhase==='grace'){
     beamT+=(dt||0);
@@ -1069,9 +1089,9 @@ function tickBeam(dt){
     const k=ease(beamT/BEAM_EASE);
     py=beamFromY+(mid-beamFromY)*k;vy=0;onSurf=0;
     face+=(0-face)*Math.min(1,12*(dt||0));
-    if(beamT>=BEAM_EASE){beamPhase='run';beamT=0;py=mid;}
+    if(beamT>=BEAM_EASE){beamPhase='run';beamT=0;py=beamRunY();}
   }else if(beamPhase==='run'){
-    py=mid;vy=0;onSurf=0;face=0;
+    py=beamRunY();vy=0;onSurf=0;face=0;
     if(beamT>=BEAM_DUR){
       const side=pickExitSide();
       if((beamT-BEAM_DUR)<BEAM_EXTEND&&landingBlocked(side)){
@@ -3759,7 +3779,7 @@ boot({
     G.score=(dist/10+scoreXtra)|0;
     applyScoreTiers(dt,true);
     tickTrack(dt);
-    if(beamPhase==='run')py=midY();
+    if(beamPhase==='run')py=beamRunY();
     tickPortals(dt);
     flash*=Math.pow(.12,dt);
     for(let i=0;i<deco.length;i++){deco[i].x-=spd*slowFactor()*deco[i].v*dt;if(deco[i].x<-40)deco[i].x=W+40+Math.random()*80;}
