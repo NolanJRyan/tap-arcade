@@ -41,9 +41,10 @@ let forced=null;
 const stats={starts:{},fails:{},passes:0,flicks:0};
 const level=()=>Math.floor(clears/CLEARS_PER_LEVEL)+lvlBase;
 const roundDur=()=>Math.max(MIN_DUR,LV0_DUR-DUR_STEP*level());
-const aimCone=()=>Math.max(9,22-2*level())*Math.PI/180;      // aim-assist cone narrows
-const aimResid=()=>Math.min(.7,.25+.06*level());               // less snap-to-slot
-const capSpeed=()=>Math.max(420,820-55*level());               // max speed at which a slot still grabs a bud
+const aimCone=()=>Math.max(9,22-2*level())*Math.PI/180;      // kept for the debug hook
+const aimResid=()=>Math.min(.7,.25+.06*level());
+const capSpeed=()=>Math.max(420,820-55*level());
+const dropR=()=>Math.max(16,42-3.5*level());                   // seat radius shrinks as the speed ramp rises
 const lidSpeed=()=>7+.6*level();
 function parseState(s){const m=/^([oc])([01])([01])$/i.exec(s||'');if(!m)return null;const o={open:m[1].toLowerCase()==='o',L:m[2]==='1',R:m[3]==='1'};if(!o.open&&o.L&&o.R){console.warn('state c11 (closed + both seated) is never allowed');return null}return o}
 forced=parseState(Q.get('state'));
@@ -51,7 +52,8 @@ function genState(){for(;;){const o=Math.random()<.5,l=Math.random()<.5,r=Math.r
 const stKey=s=>(s.open?'o':'c')+(s.L?1:0)+(s.R?1:0);
 /* ---------- canvas / layout ---------- */
 let W=360,H=640,S=1,DPR=1,inset=0,insetB=0,bg=null;
-let T0,tableL,tableR,tableT,tableB,caseL,caseR,caseCX,bodyT,bodyB,caseW=236,caseH=156,flapH=74,slotY,slots=[],yLo,yHi;
+let T0,tableL,tableR,tableT,tableB,caseL,caseR,caseCX,bodyT,bodyB,caseW=236,caseH=156,flapH=74,slotY,slots=[],yLo,yHi,hingeY=0,frontY=0;
+const CASE={topD:148,frontH:70,backHalf:112,frontHalf:116,side:12,rise:96,slotRx:34,slotRy:18};
 const probe=document.getElementById('probe'),probeB=document.getElementById('probeB');
 function resize(){
   const cw=innerWidth,ch=innerHeight;DPR=Math.min(devicePixelRatio||1,3);
@@ -60,9 +62,14 @@ function resize(){
   inset=(probe.offsetHeight||0)/S;insetB=(probeB.offsetHeight||0)/S;
   const iy=Q.get('inset');if(iy!==null)inset=+iy; // debug: simulate notch
   T0=inset+120;tableL=8;tableR=W-8;tableT=T0;tableB=H-8-insetB;
-  caseCX=W/2;caseL=caseCX-caseW/2;caseR=caseCX+caseW/2;bodyT=T0+86;bodyB=bodyT+caseH;slotY=bodyT+66;
-  slots=[{x:caseCX-56,y:slotY},{x:caseCX+56,y:slotY}];
-  yLo=bodyB+54;yHi=Math.max(yLo+30,tableB-46);
+  caseCX=W/2;
+  const depth=CASE.topD*0.58-6,aOpen=Math.PI*0.56;
+  const openLift=Math.sin(aOpen)*CASE.rise-Math.min(0,Math.cos(aOpen))*depth;
+  hingeY=T0+18+openLift;frontY=hingeY+CASE.topD*0.58;bodyT=hingeY;bodyB=frontY+CASE.frontH;
+  caseH=bodyB-bodyT;caseW=CASE.frontHalf*2;caseL=caseCX-CASE.frontHalf;caseR=caseCX+CASE.frontHalf+CASE.side;
+  const slotT=0.56,sy=hingeY+(frontY-hingeY)*slotT,skew=4,span=62;
+  slots=[{x:caseCX-span+skew,y:sy},{x:caseCX+span+skew,y:sy}];
+  slotY=sy;flapH=CASE.rise;yLo=bodyB+42;yHi=Math.max(yLo+36,tableB-46);
   makeBg();
 }
 function makeBg(){
@@ -147,46 +154,78 @@ function caseMood(){
   if(phase==='play'){if(buds.length&&buds.every(b=>b.st==='seated'))return'happy';if(timeLeft<3)return'worried'}
   return'idle';
 }
+function qpath(c,pts,rad){
+  const n=pts.length;c.beginPath();
+  for(let i=0;i<n;i++){
+    const a=pts[(i+n-1)%n],b=pts[i],d=pts[(i+1)%n];
+    const abx=b.x-a.x,aby=b.y-a.y,lab=Math.hypot(abx,aby)||1;
+    const bdx=d.x-b.x,bdy=d.y-b.y,lbd=Math.hypot(bdx,bdy)||1;
+    const rr=Math.min(rad,lab*.46,lbd*.46);
+    const ix=b.x-abx/lab*rr,iy=b.y-aby/lab*rr,ox=b.x+bdx/lbd*rr,oy=b.y+bdy/lbd*rr;
+    if(i===0)c.moveTo(ix,iy);else c.lineTo(ix,iy);
+    c.quadraticCurveTo(b.x,b.y,ox,oy);
+  }
+  c.closePath();
+}
+function lidPose(){
+  const a=smooth(lidP)*(Math.PI*0.56);
+  const depth=Math.max(8,(frontY-hingeY)-6);
+  const lipY=hingeY+Math.cos(a)*depth-Math.sin(a)*CASE.rise;
+  const t=Math.min(1,a/(Math.PI*0.5));
+  const lipHalf=lerp(CASE.frontHalf-4,CASE.backHalf-6,t);
+  const shift=Math.sin(a)*8;
+  return {a,lipY,lipHalf,shift,t};
+}
+function overCase(x,y){return x>=caseL-14&&x<=caseR+12&&y>=hingeY-12&&y<=bodyB+14}
+function lidRect(){
+  const p=lidPose(),half=CASE.frontHalf+6;
+  if(lidOpen)return {x0:caseCX-half,x1:caseCX+half,y0:Math.min(hingeY,p.lipY)-16,y1:hingeY+12};
+  return {x0:caseCX-half,x1:caseCX+half,y0:hingeY-10,y1:frontY+12};
+}
 function drawCase(){
   const sx=(res&&!res.ok&&res.kind!=='fall')?Math.sin(tA*70)*Math.min(1,(RESULT_T-pt)*2.2+.2)*(res.kind==='seated'||res.kind==='time'?4:0):0;
   g.save();g.translate(sx,0);
-  const mood=caseMood();
-  // shadow
-  g.fillStyle='rgba(38,32,74,.22)';rrp(g,caseL+6,bodyT+10,caseW,caseH,50);g.fill();
-  // win halo
-  if(ledGlow>0){g.save();g.globalAlpha=ledGlow*.7;g.fillStyle='#7dffa8';rrp(g,caseL-12,bodyT-12,caseW+24,caseH+24,60);g.fill();g.restore()}
-  // body
-  g.lineWidth=4.5;g.strokeStyle=NAVY;g.lineJoin='round';
-  g.fillStyle='#6b3fe3';rrp(g,caseL,bodyT,caseW,caseH,50);g.fill();g.stroke();
-  g.fillStyle='rgba(255,255,255,.16)';rrp(g,caseL+10,bodyT+6,caseW-20,18,9);g.fill();
-  // slots
+  const mood=caseMood(),pose=lidPose(),fh=CASE.frontHalf;
+  const x=caseCX-fh,w=fh*2,r=40,depth=frontY-hingeY;
+  g.fillStyle='rgba(38,32,74,.22)';g.beginPath();g.ellipse(caseCX+6,bodyB+8,fh+8,15,0,0,TAU);g.fill();
+  if(ledGlow>0){g.save();g.globalAlpha=ledGlow*.5;g.fillStyle='#7dffa8';g.beginPath();g.ellipse(caseCX,(hingeY+bodyB)/2,fh+26,(bodyB-hingeY)/2+14,0,0,TAU);g.fill();g.restore()}
+  g.lineJoin='round';g.lineWidth=4.5;g.strokeStyle=NAVY;
+  // offset slab gives a thin right/bottom edge — the three-quarter thickness
+  g.fillStyle='#4a28b0';rrp(g,x+7,hingeY+8,w+CASE.side,bodyB-hingeY,r);g.fill();
+  // one chunky body: top deck you look down into, front wall below it
+  g.fillStyle='#6b3fe3';rrp(g,x,hingeY,w,bodyB-hingeY,r);g.fill();g.stroke();
+  g.fillStyle='rgba(255,255,255,.15)';rrp(g,x+16,hingeY+7,w-32,11,6);g.fill();
+  g.fillStyle='#2a1470';rrp(g,x+13,hingeY+16,w-26,Math.max(24,depth-20),20);g.fill();
+  caseFace(caseCX,frontY+CASE.frontH*0.4,mood,.9);
   for(let i=0;i<2;i++){const s=slots[i],c=COL[i?'R':'L'];
-    g.fillStyle='#2a1470';g.beginPath();g.arc(s.x,s.y,31,0,TAU);g.fill();
-    g.lineWidth=5;g.strokeStyle=c.b;g.beginPath();g.arc(s.x,s.y,31,0,TAU);g.stroke();
-    g.lineWidth=3;g.strokeStyle=NAVY;g.beginPath();g.arc(s.x,s.y,34.5,0,TAU);g.stroke();
-    txt(i?'R':'L',s.x,bodyT+caseH-26,22,c.n,NAVY,5)}
-  // small body face (visible with lid open)
-  if(lidP>.4){g.save();g.globalAlpha=smooth((lidP-.4)/.6);caseFace(caseCX,slotY+2,mood,.5);g.restore()}
-  // seated buds (hidden once lid covers)
-  for(const b of buds)if(b.st==='seated')drawBud(b,b.x,b.y,b.sc*.92,0,b.angry>0?'scared':'happy');
-  // lid
-  const e=smooth(lidP),far=bodyT+lerp(caseH,-flapH,e),y0=Math.min(bodyT,far),y1=Math.max(bodyT,far),h=Math.max(6,y1-y0);
-  const closedness=1-e;
-  g.fillStyle=closedness>.5?'#9468ff':'#4f2bb8';g.strokeStyle=NAVY;g.lineWidth=4.5;rrp(g,caseL,y0,caseW,h,Math.min(50,h/2+4));g.fill();g.stroke();
-  if(closedness>.5){ // outside of lid
-    g.fillStyle='rgba(255,255,255,.2)';rrp(g,caseL+12,y0+8,caseW-24,16,8);g.fill();
-    caseFace(caseCX,bodyT+caseH*.4,mood,1);
-    // LED pips show which buds are inside
-    const glow=ledGlow>0;
-    for(let i=0;i<2;i++){const inside=buds[i]&&buds[i].st==='seated',x=caseCX+(i?24:-24),y=bodyB-27,c=COL[i?'R':'L'];
-      if(inside||glow){g.save();g.globalAlpha=.5+.5*ledGlow;g.fillStyle=glow?'#7dffa8':c.b;g.beginPath();g.arc(x,y,14,0,TAU);g.fill();g.restore()}
-      g.fillStyle=glow?'#fff':inside?c.b:'#4a3a8a';g.lineWidth=3;g.strokeStyle=NAVY;g.beginPath();g.arc(x,y,7,0,TAU);g.fill();g.stroke()}
-  }else if(h>30){ // inside of open lid: label
-    g.fillStyle='rgba(255,255,255,.14)';rrp(g,caseL+14,y0+8,caseW-28,h-16,16);g.fill();
-    if(h>50)txt('BUDS INSIDE™',caseCX,y0+h/2,13,'#c9b6ff',null,0,'center',900);
+    g.fillStyle='#1b0d4a';g.beginPath();g.ellipse(s.x,s.y,CASE.slotRx,CASE.slotRy,0,0,TAU);g.fill();
+    g.lineWidth=5;g.strokeStyle=c.b;g.beginPath();g.ellipse(s.x,s.y,CASE.slotRx,CASE.slotRy,0,0,TAU);g.stroke();
+    g.lineWidth=3;g.strokeStyle=NAVY;g.beginPath();g.ellipse(s.x,s.y,CASE.slotRx+3.2,CASE.slotRy+2.4,0,0,TAU);g.stroke();
+    txt(i?'R':'L',s.x,s.y+CASE.slotRy+13,18,c.n,NAVY,4)}
+  for(const b of buds)if(b.st==='seated')drawBud(b,b.x,b.y,b.sc*.8,0,b.angry>0?'scared':'happy');
+  // lid shares the back edge and swings upward
+  const y0=hingeY,y1=pose.lipY,open=y1<y0-4;
+  const halfH=fh-8,halfL=open?fh-22:fh-10;
+  const lidPts=[{x:caseCX-halfH,y:y0},{x:caseCX+halfH,y:y0},{x:caseCX+halfL,y:y1},{x:caseCX-halfL,y:y1}];
+  g.fillStyle=open?'#5a36cc':'#9468ff';
+  qpath(g,lidPts,26);g.fill();g.stroke();
+  if(open){
+    const inner=[{x:caseCX-halfH+12,y:y0-1},{x:caseCX+halfH-12,y:y0-1},{x:caseCX+halfL-12,y:y1+18},{x:caseCX-halfL+12,y:y1+18}];
+    g.fillStyle='#7d5ae8';qpath(g,inner,16);g.fill();
+    if(y0-y1>52)txt('BUDS INSIDE™',caseCX,(y0+y1)/2+8,13,'#efe7ff',null,0,'center',900);
+  }else{
+    g.save();qpath(g,lidPts,26);g.clip();g.fillStyle='rgba(255,255,255,.22)';g.fillRect(x+16,y1-16,w-32,14);g.restore();
   }
-  // hinge
-  g.fillStyle=NAVY;rrp(g,caseCX-26,bodyT-4,52,9,4);g.fill();
+  g.fillStyle=NAVY;rrp(g,caseCX-34,hingeY-4,68,9,4);g.fill();
+  const closedness=1-smooth(lidP);
+  if(closedness>0.45){
+    g.save();g.globalAlpha=smooth((closedness-.45)/.55);
+    const glow=ledGlow>0;
+    for(let i=0;i<2;i++){const inside=buds[i]&&buds[i].st==='seated',px=caseCX+(i?30:-30),py=bodyB-18,c=COL[i?'R':'L'];
+      if(inside||glow){g.save();g.globalAlpha*=(.55+.45*Math.min(1,ledGlow));g.fillStyle=glow?'#7dffa8':c.b;g.beginPath();g.arc(px,py,12,0,TAU);g.fill();g.restore()}
+      g.fillStyle=glow?'#fff':inside?c.b:'#2c1860';g.lineWidth=3;g.strokeStyle=NAVY;g.beginPath();g.arc(px,py,7,0,TAU);g.fill();g.stroke()}
+    g.restore();
+  }
   g.restore();
 }
 /* ---------- particles ---------- */
@@ -214,7 +253,7 @@ function newRound(paused){
   phase=paused?'speed':'play';pt=0;hintKey='';
 }
 function startGame(){clears=0;round=0;lives=3;newBest=false;parts=[];sfx.start();newRound(false)}
-function hintText(){const loose=buds.some(b=>b.st==='loose'||b.st==='fly');if(!lidOpen&&loose)return'OPEN IT!';if(loose)return'FLICK!';if(lidOpen)return'CLOSE IT!';return''}
+function hintText(){const loose=buds.some(b=>b.st==='loose'||b.st==='fly');if(!lidOpen&&loose)return'OPEN IT!';if(loose)return'DRAG!';if(lidOpen)return'CLOSE IT!';return''}
 const FAIL={
  seated:{h:'HANDS OFF!',q:['That bud was already home.','Do not wake the sleeping bud.','It was FINE. It was seated.','Leave the cozy bud alone.']},
  miss:{h:'MISSED!',q:['The bud has chosen freedom.','Slot: 0. Table: 1.','Bold aim. Wrong everything.','It rolled. It regrets nothing.']},
@@ -245,7 +284,7 @@ function afterResult(){
 /* ---------- bud physics ---------- */
 const CAP_R=26;
 const offTable=b=>b.x<tableL+4||b.x>tableR-4||b.y<tableT-10||b.y>tableB-2;
-const hitBody=b=>b.x>caseL-18&&b.x<caseR+18&&b.y>bodyT-18&&b.y<bodyB+18;
+const hitBody=b=>overCase(b.x,b.y);
 function seat(b){b.st='seated';b.t=0;b.vx=b.vy=0;b.ang=0;b.sc=1.35;sfx.seat();const sl=slots[b.id];burst(sl.x,sl.y,COL[b.id?'R':'L'].n,10,150,'star')}
 function launch(b,dx,dy,speed){
   let ang=Math.atan2(dy,dx);const sl=slots[b.id],to=Math.atan2(sl.y-b.y,sl.x-b.x);
@@ -313,7 +352,7 @@ function drawHUD(){
 function drawBuds(){
   for(const b of buds){if(b.st==='seated')continue;
     let x=b.x,y=b.y,sc=b.sc,ang=b.ang,mood='idle',look=null;
-    if(b.st==='loose'){const held=ptr&&ptr.bud===b;y+=Math.sin(tA*3+b.ph)*2;sc=held?1.18:1+Math.sin(tA*4+b.ph)*.03;mood=held?'scared':'idle';ang=Math.sin(tA*2+b.ph)*.12;if(!held&&!lidOpen)look={x:0,y:-1};
+    if(b.st==='loose'){const held=ptr&&ptr.bud===b;if(!held)y+=Math.sin(tA*3+b.ph)*2;sc=held?1.18:1+Math.sin(tA*4+b.ph)*.03;mood=held?'scared':'idle';ang=held?0:Math.sin(tA*2+b.ph)*.12;if(!held&&!lidOpen)look={x:0,y:-1};
       if(held){const dx=ptr.x-b.x,dy=ptr.y-b.y,l=Math.hypot(dx,dy)||1;look={x:dx/l,y:dy/l}}
       if(phase==='play'&&timeLeft<3)x+=Math.sin(tA*50+b.ph)*1.5}
     else if(b.st==='fly'){mood='scared';sc=1.1}
@@ -329,7 +368,6 @@ function drawScene(){
   drawCase();
   if(phase==='result'&&res)drawBanner();
   drawBuds();
-  if(ptr&&ptr.bud&&ptr.moved>8){g.save();g.globalAlpha=.65;g.strokeStyle='#fff';g.lineWidth=7;g.lineCap='round';g.setLineDash([2,12]);g.beginPath();g.moveTo(ptr.sx,ptr.sy);g.lineTo(ptr.x,ptr.y);g.stroke();g.restore()}
   drawParts();
   g.restore();
 }
@@ -354,7 +392,7 @@ function drawOverlay(){
 }
 function drawTitle(){
   g.drawImage(bg,0,0,W,H);
-  const DS=.82;g.save();g.translate(W/2*(1-DS),inset+196+Math.max(0,(H-613)*.28)-bodyT*DS);g.scale(DS,DS);
+  const DS=.82;g.save();g.translate(W/2*(1-DS),inset+250+Math.max(0,(H-613)*.28)-bodyT*DS);g.scale(DS,DS);
   // demo: right bud hops home on loop
   const c=tA%3.6,R0={x:caseCX+70,y:bodyB+62};
   lidOpen=true;lidP=1;
@@ -364,7 +402,6 @@ function drawTitle(){
   else if(c<2.25){const k=smooth((c-1.8)/.45);rb.x=lerp(R0.x,slots[1].x,k);rb.y=lerp(R0.y,slots[1].y,k)-Math.sin(k*Math.PI)*30;rb.ang=k*TAU}
   else{rb.st='seated';rb.x=slots[1].x;rb.y=slots[1].y;rb.sc=1+Math.max(0,.3-(c-2.25)*.8)}
   ptr=null;res=null;phase='title';drawCase();drawBuds();
-  if(c<1.8){g.save();g.globalAlpha=.8;g.fillStyle='#fff';g.strokeStyle=NAVY;g.lineWidth=4;g.font='900 40px '+FF;g.textAlign='center';g.textBaseline='middle';const ay=R0.y-52-Math.abs(Math.sin(tA*4))*8;g.strokeText('\u2191',R0.x-4,ay);g.fillText('\u2191',R0.x-4,ay);g.restore()}
   g.restore();
   g.save();g.translate(W/2,inset+62);g.rotate(-.05+Math.sin(tA*1.5)*.012);const sc=1+Math.sin(tA*3)*.02;g.scale(sc,sc);
   txt('Tap Hero',0,6,64,'#26204a',null,0);txt('Tap Hero',0,0,64,'#ff9f1c','#26204a',12);
@@ -372,7 +409,7 @@ function drawTitle(){
   g.restore();
   fitTxt('Three seconds. One tap. Don\u2019t fumble.',W/2,inset+110,17,W-30,NAVY,null,0);
   txt('CASE CLOSED',W/2,H-142,20,'#6b3fe3','#fff',5);
-  txt('flick the buds home \u2022 tap the lid',W/2,H-118,13,'#5a4a1a',null,0,'center',800);
+  txt('drag the buds home \u2022 tap the lid',W/2,H-118,13,'#5a4a1a',null,0,'center',800);
   const pulse=1+Math.sin(tA*5)*.05;g.save();g.translate(W/2,H-72-insetB);g.scale(pulse,pulse);txt('TAP TO START',0,0,30,'#fff',NAVY,8);g.restore();
   if(best>0)txt('BEST: '+best,W/2,H-34-insetB,15,NAVY,'#fff',4);
 }
@@ -395,7 +432,6 @@ function render(){
   if(phase==='over'){drawOver()}
 }
 /* ---------- input ---------- */
-const lidRect=()=>lidOpen?{x0:caseL-8,x1:caseR+8,y0:bodyT-flapH-14,y1:bodyT+4}:{x0:caseL-4,x1:caseR+4,y0:bodyT-4,y1:bodyB+4};
 function toggleLid(){
   lidOpen=!lidOpen;lidOpen?sfx.lidO():sfx.lidC();
   if(!lidOpen&&buds.every(b=>b.st==='seated'))pass();
@@ -409,19 +445,23 @@ function onDown(x,y,id,ts){
   if(lidOpen)for(const b of buds)if(b.st==='seated'&&Math.hypot(b.x-x,b.y-y)<32){fail('seated',b);return}
   let best=null,bd=40;
   for(const b of buds)if(b.st==='loose'){const d=Math.hypot(b.x-x,b.y-y);if(d<bd){bd=d;best=b}}
-  if(best){ptr={id,bud:best,sx:x,sy:y,x,y,moved:0,pts:[{x,y,t:ts}]};return}
+  if(best){ptr={id,bud:best,sx:x,sy:y,x,y,moved:0,pts:[{x,y,t:ts}]};best.x=x;best.y=y;return}
   const r=lidRect();if(x>=r.x0&&x<=r.x1&&y>=r.y0&&y<=r.y1)toggleLid();
 }
-function onMove(x,y,id,n){if(!ptr||ptr.id!==id)return;ptr.x=x;ptr.y=y;ptr.moved=Math.hypot(x-ptr.sx,y-ptr.sy);ptr.pts.push({x,y,t:n});while(ptr.pts.length>2&&n-ptr.pts[0].t>140)ptr.pts.shift()}
+function onMove(x,y,id,n){if(!ptr||ptr.id!==id)return;ptr.x=x;ptr.y=y;ptr.moved=Math.hypot(x-ptr.sx,y-ptr.sy);ptr.pts.push({x,y,t:n});while(ptr.pts.length>2&&n-ptr.pts[0].t>140)ptr.pts.shift();if(ptr.bud&&ptr.bud.st==='loose'){ptr.bud.x=x;ptr.bud.y=y}}
+function resolveDrop(b,x,y){
+  b.x=x;b.y=y;b.vx=b.vy=0;
+  const r=dropR(),own=slots[b.id],oth=slots[1-b.id];
+  const dOwn=Math.hypot(own.x-x,own.y-y),dOth=Math.hypot(oth.x-x,oth.y-y);
+  if(!lidOpen&&overCase(x,y)){b.st='bonk';b.t=0;b.vx=(x-caseCX)*1.6;b.vy=160;stars(x,y-4);popText('BONK!',x,y-60,'#ffe14d');fail('bonk',b);return}
+  if(lidOpen&&dOwn<=r&&dOwn<=dOth){seat(b);return}
+  const wrong=lidOpen&&dOth<=r;
+  b.st='wob';b.t=0;splat(x,y+4,COL[b.id?'R':'L'].b);popText(wrong?'NOPE':'BOING!',x,y-48,'#ffe14d');fail(wrong?'wrong':'miss',b);
+}
 function onUp(x,y,id,n){
   if(!ptr||ptr.id!==id)return;const p=ptr;ptr=null;
   if(phase!=='play'||p.bud.st!=='loose')return;
-  const a=p.pts.find(q=>n-q.t<=110)||p.pts[0],b={x,y,t:n},len=Math.hypot(x-p.sx,y-p.sy);
-  if(len<20){return}   // tap on a bud: nothing happens (just a wiggle)
-  let dx=b.x-a.x,dy=b.y-a.y,dt=Math.max(.016,(b.t-a.t)/1000);
-  if(Math.hypot(dx,dy)<12){dx=x-p.sx;dy=y-p.sy;dt=Math.max(.05,(n-p.pts[0].t)/1000+.08)}
-  const sp=clamp(Math.hypot(dx,dy)/dt/S,350,3200);
-  launch(p.bud,dx,dy,sp);
+  resolveDrop(p.bud,x,y);
 }
 const P=e=>({x:e.clientX/S,y:e.clientY/S,id:e.pointerId,t:e.timeStamp});
 cv.addEventListener('pointerdown',e=>{e.preventDefault();try{cv.setPointerCapture(e.pointerId)}catch(_){}const p=P(e);onDown(p.x,p.y,p.id,p.t)},{passive:false});
@@ -443,7 +483,7 @@ function makeIcon(){try{const c=document.createElement('canvas');c.width=c.heigh
  x.fillStyle='#ff9f1c';x.beginPath();x.arc(65,95,20,0,TAU);x.fill();x.stroke();x.fillStyle='#17c9b6';x.beginPath();x.arc(115,95,20,0,TAU);x.fill();x.stroke();document.getElementById('ico').href=c.toDataURL('image/png')}catch(e){}}
 window.__tapHero={
   info(){return{phase,round,clears,lives,best,level:level(),dur,timeLeft,lidOpen,lidP,start:startState&&stKey(startState),newBest,S,W,H,inset,
-    buds:buds.map(b=>({id:b.id,st:b.st,x:b.x,y:b.y})),slots,lidRect:lidRect(),caseL,caseR,bodyT,bodyB,tableL,tableR,tableT,tableB,stats,res:res&&{ok:res.ok,kind:res.kind,h:res.h,q:res.q}}},
+    buds:buds.map(b=>({id:b.id,st:b.st,x:b.x,y:b.y})),slots,lidRect:lidRect(),dropR:dropR(),caseL,caseR,bodyT,bodyB,tableL,tableR,tableT,tableB,stats,res:res&&{ok:res.ok,kind:res.kind,h:res.h,q:res.q}}},
   start(){audioUnlock();startGame()},
   force(s){forced=s?parseState(s):null;return forced},
   setLevel(n){lvlBase=n-Math.floor(clears/CLEARS_PER_LEVEL)},
@@ -451,7 +491,7 @@ window.__tapHero={
   place(id,x,y){const b=buds[id];b.x=x;b.y=y},
   setTime(s){timeLeft=s},
   roll(n){const m={};for(let i=0;i<n;i++){const k=stKey(genState());m[k]=(m[k]||0)+1}return m},
-  roundDur,aimCone:()=>aimCone()*180/Math.PI,capSpeed
+  roundDur,aimCone:()=>aimCone()*180/Math.PI,capSpeed,dropR
 };
 resize();makeIcon();
 if(Q.get('autostart')==='1'){startGame()}
